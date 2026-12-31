@@ -1,0 +1,17 @@
+name = "spinoza-ethics"
+version = "0.1.0"
+defaultTargets = ["SpinozaEthics"]
+
+[[input_file]]
+name = "snapshot"
+path = "data/snapshot.json"
+
+[[lean_lib]]
+name = "SpinozaEthics"
+srcDir = "lean"
+needs = ["snapshot"]
+roots = [
+  "Provenance",
+  "Part1Foundations",
+  "Part3_4_Morality",
+]

@@ -1,0 +1,21 @@
+# Lean 4 / Lake build cache
+.lake/
+lake-manifest.json
+
+# LaTeX build artifacts (keep .tex, .bib, and compiled .pdf)
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log
+paper/*.out
+paper/*.toc
+paper/*.fls
+paper/*.fdb_latexmk
+paper/*.synctex.gz
+
+# Python / OS temp files
+__pycache__/
+*.pyc
+_audit_*.lean
+.DS_Store
+Thumbs.db

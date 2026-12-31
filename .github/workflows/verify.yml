@@ -1,0 +1,34 @@
+name: Formal Verification CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: Verify Corpus Provenance, Lean 4 Proofs & Axioms
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify live disk SHA-256 hash and 50 verbatim snapshot offsets
+        run: python scripts/run_audit.py --verify-disk-only
+
+      - name: Set up Lean 4 (from lean-toolchain) and build Lake package
+        uses: leanprover/lean-action@v1
+        with:
+          auto-config: false
+          build: true
+
+      - name: Run pure-kernel #print axioms audit (0 sorryAx, 0 custom axioms, 0 native_decide in domain modules)
+        run: python scripts/run_audit.py --skip-lake-build
