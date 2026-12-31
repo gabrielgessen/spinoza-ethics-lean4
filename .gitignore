@@ -1,6 +1,5 @@
-# Lean 4 / Lake build cache
+# Lean 4 / Lake build cache (keep lake-manifest.json for lean-action CI)
 .lake/
-lake-manifest.json
 
 # LaTeX build artifacts (keep .tex, .bib, and compiled .pdf)
 paper/*.aux
