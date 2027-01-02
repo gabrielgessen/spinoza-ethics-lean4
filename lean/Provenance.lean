@@ -1,12 +1,20 @@
 /-
-  Provenance.lean — Layer 1 Verifier for Spinoza's Ethics (Part I)
+  Provenance.lean — Layer 1a Compile-Time Verifier for Spinoza's Ethics (Parts I, III & IV)
 
-  Loads the frozen public-domain text snapshot (`data/snapshot.json`) at compile time and proves:
-    1. Every frozen source document has a valid 64-char lowercase hex SHA-256 hash.
-    2. All source IDs and claim IDs are unique.
-    3. Every claim references a frozen source present in `sources`.
-    4. Every quoted phrase appears VERBATIM inside the frozen passage text at the exact 0-based Unicode offset.
-    5. Pure kernel-checked soundness theorems guarantee the validator rejects empty quotes or mismatched slices.
+  Two-layer provenance binding:
+    - Layer 1a (this module): Loads `data/snapshot.json` at compile time and verifies:
+        1. Every frozen source document has a valid 64-char lowercase hex SHA-256 hash.
+        2. All source IDs and claim IDs are unique.
+        3. Every claim references a frozen source present in `sources` and carries a non-empty
+           raw-corpus character span (`rawCharStart < rawCharEnd`).
+        4. Every quoted phrase appears VERBATIM inside the frozen normalized `passageText` at the
+           exact 0-based Unicode offset `offset`.
+        5. Pure kernel-checked soundness theorems guarantee `quoteMatchesAt` rejects empty quotes
+           and guarantees in-bounds verbatim slices.
+    - Layer 1b (`scripts/run_audit.py`): Cryptographically binds `data/snapshot.json` directly to
+      the SHA-256 frozen `corpus/ethics_elwes_pg3800.txt` on disk, verifying for every claim that
+      `normalize_ws(raw_corpus[rawCharStart:rawCharEnd]) == quote` and `passageText` occurs in the
+      normalized raw corpus.
 -/
 import Lean
 
@@ -29,6 +37,8 @@ structure Claim where
   ref : String
   kind : String
   offset : Nat
+  rawCharStart : Nat
+  rawCharEnd : Nat
   quote : String
   passageText : String
   summary : String
@@ -76,6 +86,7 @@ def claimValid (sourceIds : List String) (c : Claim) : Bool :=
   c.part > 0 &&
   !c.ref.isEmpty &&
   !c.kind.isEmpty &&
+  c.rawCharStart < c.rawCharEnd &&
   quoteMatchesAt c.passageText c.quote c.offset
 
 def allUnique [BEq α] : List α → Bool

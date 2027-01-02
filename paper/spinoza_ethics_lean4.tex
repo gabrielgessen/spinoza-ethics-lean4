@@ -105,7 +105,7 @@ Formal Verification, Finite Countermodels, and Moral Axiom Boundaries for \emph{
 \maketitle
 
 \begin{abstract}
-Baruch Spinoza's \emph{Ethica, ordine geometrico demonstrata} (1677) attempts to derive both substance monism and universal morality using an axiomatic proof architecture modeled on Euclid's \emph{Elements}. We report a complete, machine-checked formal audit in Lean~4 (\texttt{v4.37.1}) spanning two load-bearing cores of the \emph{Ethics}: (1)~the metaphysical foundations of Part~I (Definitions~I--VIII, Axioms~I--VII, and Propositions~I--XV) and (2)~the moral engine of Parts~III--IV (\emph{conatus} in E3P6--E3P9, value redefinition in E4D1--D8, self-preservation in E4P18--E4P22, rational cooperation in E4P35--E4P37, and absolute honesty in E4P72). Using a two-layer architecture, Layer~1 (\code{Provenance.lean}) verifies at compile time 50 verbatim-anchored excerpts against a SHA-256 frozen public-domain copy of R.~H.~M.~Elwes's 1883 translation (Project Gutenberg \#3800), while Layer~2 (\code{Part1Foundations.lean} and \code{Part3\_4\_Morality.lean}) proves 39 pure-kernel domain theorems (43 theorems total) with zero \code{sorry}, zero custom axioms, and zero \code{native\_decide} outside provenance. Our verdict is sharply split. Part~I is \emph{incomplete as written}---six demonstrations fail via finite countermodels, including Leibniz's 1678 objection to E1P5 and an ontological-argument gap in E1P11---yet \emph{100\% consistent} once seven minimal hidden premises are made explicit, with two unexpected positive discoveries (E1P6~Corollary completely bypasses Leibniz, and Ax.~V + Def.~III + \code{H1} derive ``no bare substance'' for free). By contrast, Parts~III--IV expose three structural moral boundaries: (i)~descriptive \emph{conatus} cannot bridge Hume's is--ought wall without Spinoza's explicit redefinition; (ii)~rational cooperation (E4P35--E4P37) fails under both Lifeboat material scarcity and Prisoner's Dilemma incentives despite a non-rivalrous highest good; and (iii)~Act-\emph{Conatus} (E4P20--E4P22) and Absolute Honesty (E4P72) are \emph{literally contradictory (\code{False})} under a lethal deception dilemma, while Spinoza's E4P72 universalization proof commits a Context-Stripping Fallacy refuted by a finite countermodel.
+Baruch Spinoza's \emph{Ethica, ordine geometrico demonstrata} (1677) attempts to derive both substance monism and universal morality using an axiomatic proof architecture modeled on Euclid's \emph{Elements}. We report a complete, machine-checked formal audit in Lean~4 (\texttt{v4.37.1}) spanning two load-bearing cores of the \emph{Ethics}: (1)~the metaphysical foundations of Part~I (Definitions~I--VIII, Axioms~I--VII, and Propositions~I--XV) and (2)~the moral engine of Parts~III--IV (\emph{conatus} in E3P6--E3P9, value redefinition in E4D1--D8, self-preservation in E4P18--E4P22, rational cooperation in E4P35--E4P37, and absolute honesty in E4P72). Using a two-layer architecture, Layer~1 (\code{Provenance.lean} paired with \code{scripts/run\_audit.py}) cryptographically binds 50 verbatim-anchored excerpts via raw character spans and normalized offsets to a SHA-256 frozen public-domain copy of R.~H.~M.~Elwes's 1883 translation (Project Gutenberg \#3800), while Layer~2 (\code{Part1Foundations.lean} and \code{Part3\_4\_Morality.lean}) proves 39 pure-kernel domain theorems (43 theorems total) with zero \code{sorry}, zero custom axioms, and zero \code{native\_decide} outside provenance. Our verdict is sharply split. Part~I is \emph{incomplete as written}---six demonstrations fail via finite countermodels, including Leibniz's 1678 objection to E1P5 and an ontological-argument gap in E1P11---yet \emph{100\% consistent} once seven minimal hidden premises are made explicit, with two unexpected positive discoveries (E1P6~Corollary completely bypasses Leibniz, and Ax.~V + Def.~III + \code{H1} derive ``no bare substance'' for free). By contrast, Parts~III--IV expose three structural moral boundaries: (i)~descriptive \emph{conatus} cannot bridge Hume's is--ought wall without Spinoza's explicit redefinition; (ii)~rational cooperation (E4P35--E4P37) fails under both Lifeboat material scarcity and Prisoner's Dilemma incentives despite a non-rivalrous highest good; and (iii)~Act-\emph{Conatus} (E4P20--E4P22) and Absolute Honesty (E4P72) are \emph{literally contradictory (\code{False})} under a lethal deception dilemma, while the universalization argument in Spinoza's E4P72 Scholium (mislabeled \code{Proof.--} in PG~\#3800) commits a Context-Stripping Fallacy refuted by a finite countermodel.
 \end{abstract}
 
 \tableofcontents
@@ -132,9 +132,14 @@ We audit both arcs mechanically in Lean~4~\citep{demoura2021lean4} under three e
 \label{sec:provenance}
 % ============================================================================
 
-We freeze R.~H.~M.~Elwes's public-domain 1883 English translation from Project Gutenberg (eBook~\#3800)~\citep{spinoza1677elwes} in \code{corpus/ethics\_elwes\_pg3800.txt} (531,667~bytes, SHA-256 digest \code{c549e514\allowbreak 6cc82089\allowbreak 9acbed30\allowbreak f9c4e28e\allowbreak 7bb8cd26\allowbreak 046a98a9\allowbreak 77800ae6\allowbreak 2f856214}). A deterministic Python extractor (\code{scripts/build\_snapshot.py}) extracts 50 verbatim-anchored claims (32 across Part~I and 18 across Parts~III--IV) into \code{data/snapshot.json}, which is declared as an \code{[[input\_file]]} in \code{lakefile.toml}.
+We freeze R.~H.~M.~Elwes's public-domain 1883 English translation from Project Gutenberg (eBook~\#3800)~\citep{spinoza1677elwes} in \code{corpus/ethics\_elwes\_pg3800.txt} (531,667~bytes, SHA-256 digest \code{c549e514\allowbreak 6cc82089\allowbreak 9acbed30\allowbreak f9c4e28e\allowbreak 7bb8cd26\allowbreak 046a98a9\allowbreak 77800ae6\allowbreak 2f856214}; pinned against line-ending translation via \code{.gitattributes} rule \code{corpus/*.txt -text}). A deterministic Python extractor (\code{scripts/build\_snapshot.py}) extracts 50 verbatim-anchored claims (32 across Part~I and 18 across Parts~III--IV) into \code{data/snapshot.json}---recording both normalized offsets and exact 0-based raw-corpus character spans (\code{rawCharStart}--\code{rawCharEnd})---and declares \code{data/snapshot.json} as an \code{[[input\_file]]} in \code{lakefile.toml}.
 
-Layer~1 (\code{lean/Provenance.lean}) embeds \code{data/snapshot.json} at compile time and proves three pure-kernel soundness lemmas---\code{quoteMatchesAt\_rejects\_empty}, \code{quoteMatchesAt\_implies\_in\_bounds}, and \code{quoteMatchesAt\_implies\_verbatim\_slice}---guaranteeing that the validator rejects empty quotes and out-of-bounds slices. The sole use of \code{native\_decide} is isolated to \code{frozenSnapshotVerified}; all 39 domain theorems in \code{Part1Foundations.lean} and \code{Part3\_4\_Morality.lean} execute strictly in Lean~4's pure kernel.
+Provenance is enforced by a \textbf{two-layer binding}:
+\begin{itemize}
+  \item \textbf{Layer~1a (Compile-time snapshot check in \code{lean/Provenance.lean}):} Embeds \code{data/snapshot.json} at compile time and verifies SHA-256 syntax, unique source/claim IDs, non-empty raw spans (\code{rawCharStart < rawCharEnd}), and verbatim normalized slices (\code{quoteMatchesAt}) via \code{frozenSnapshotVerified}. Three standard-kernel soundness lemmas (\code{quoteMatchesAt\_rejects\_empty}, \code{quoteMatchesAt\_implies\_in\_bounds}, and \code{quoteMatchesAt\_implies\_verbatim\_slice}) guarantee that the validator rejects empty quotes and out-of-bounds slices; \code{native\_decide} is strictly isolated to \code{frozenSnapshotVerified}.
+  \item \textbf{Layer~1b (Cryptographic disk binding in \code{scripts/run\_audit.py}):} Recomputes the live SHA-256 digest and byte length of \code{corpus/ethics\_elwes\_pg3800.txt} against \code{manifest.json} and \code{snapshot.json}, verifies for every claim that whitespace-normalizing \code{raw\_corpus[rawCharStart:rawCharEnd]} equals \code{quote} verbatim and that \code{passageText} occurs in the normalized raw corpus, and then executes a fail-closed \code{\#print axioms} audit across all three Lean~4 modules (including \code{Provenance.lean}) in an isolated temporary directory.
+\end{itemize}
+All 39 domain theorems in \code{Part1Foundations.lean} and \code{Part3\_4\_Morality.lean} execute strictly in Lean~4's pure kernel with zero \code{sorry}, zero custom axioms, and zero \code{native\_decide}.
 
 % ============================================================================
 \section{Part I Audit: Metaphysical Foundations (E1P1--E1P15)}
@@ -143,7 +148,7 @@ Layer~1 (\code{lean/Provenance.lean}) embeds \code{data/snapshot.json} at compil
 
 \subsection{Formal Ontology and Hidden Premises (H1--H8)}
 
-We model a Spinozistic universe via \code{SpinozaModel} with domains \code{Entity : Type}, \code{Attr : Type}, and ten primitive relations: \code{Exists}, \code{In}, \code{ConceivedThrough}, \code{Causes}, \code{HasAttr}, \code{InCommon}, \code{LimitedBy}, \code{SameNature}, \code{Essence\allowbreak InvolvesExistence}, and \code{Conceivable\allowbreak AsNonExistent}. Table~\ref{tab:defs-axioms} summarizes Definitions~I--VIII and Axioms~I--VII; Table~\ref{tab:hidden} lists the eight candidate hidden premises (\code{H1}--\code{H8}) surfaced by Lean~4.
+We model a Spinozistic universe via \code{SpinozaModel} with domains \code{Entity : Type}, \code{Attr : Type}, and eleven primitive relations: \code{Exists}, \code{In}, \code{ConceivedThrough}, \code{Causes}, \code{PreventsExistence}, \code{HasAttr}, \code{InCommon}, \code{LimitedBy}, \code{SameNature}, \code{Essence\allowbreak InvolvesExistence}, and \code{Conceivable\allowbreak AsNonExistent}. Table~\ref{tab:defs-axioms} summarizes Definitions~I--VIII and Axioms~I--VII; Table~\ref{tab:hidden} lists the eight candidate hidden premises (\code{H1}--\code{H8}) surfaced by Lean~4. Note three deliberate modeling scopes documented in \code{Part1Foundations.lean}: (i)~\code{E1A3} (\code{ax3}) encodes the positive clause (definite cause $\Rightarrow$ effect exists), while the distinct PSR-for-substances gap at E1P7 is surfaced explicitly as \code{H4}; (ii)~\code{E1D6} (\code{God}) quantifies universally over \code{M.Attr}, so our 2-attribute consistency witness lifts directly to any infinite attribute domain (e.g., \code{Nat}); and (iii)~\code{H3} is an axiomatic replacement of E1P5 (matching Garrett's essence-constitution reading of E1D4/E1P5) rather than a derivation from E1P4.
 
 \begin{table}[t]
 \centering
@@ -184,10 +189,10 @@ E1A7 & \code{ax7} & $\forall x,\; \mathrm{ConceivableAsNonExistent}(x) \rightarr
 \midrule
 \code{H1} & Shared-Attr Commonality & $\mathrm{Substance}(s_1)\wedge\mathrm{Substance}(s_2) \rightarrow (\mathrm{InCommon}(s_1,s_2) \leftrightarrow \exists a,\;\mathrm{HasAttr}(s_1,a)\wedge\mathrm{HasAttr}(s_2,a))$ & E1P2, E1P14 \\
 \code{H2} & Identity of Indiscernibles & Distinct substances differ either in attributes or in modes & E1P4 \\
-\code{H3} & Attribute-Essence Uniqueness & $\mathrm{Substance}(s_1)\wedge\mathrm{Substance}(s_2)\wedge\mathrm{HasAttr}(s_1,a)\wedge\mathrm{HasAttr}(s_2,a) \rightarrow s_1 = s_2$ & E1P5, E1P8, E1P12--14 \\
+\code{H3} & Attribute-Essence Uniqueness & Axiomatic E1P5 replacement (Garrett essence-constitution reading): $\mathrm{Substance}(s_1)\wedge\mathrm{Substance}(s_2)\wedge\mathrm{HasAttr}(s_1,a)\wedge\mathrm{HasAttr}(s_2,a) \rightarrow s_1 = s_2$ & E1P5, E1P8, E1P12--14 \\
 \code{H4} & PSR for Substances & Every substance has a cause; self-cause $\rightarrow$ essence involves existence $\rightarrow$ actual existence & E1P7, E1P12--13 \\
 \code{H5} & Substance-Limit Closure & Anything of the same nature limiting a substance is itself a substance sharing an attribute & E1P8 \\
-\code{H6} & Ontological PSR (E1P11 P2) & God's nature is consistent; if no external substance can act on God, then $\exists g,\;\mathrm{God}(g)\wedge\mathrm{Exists}(g)$ & E1P11, E1P14--15 \\
+\code{H6} & Ontological PSR (E1P11 P2) & External prevention of a substance is causal (\code{PreventsExistence} $\rightarrow$ \code{Causes}); if no external entity prevents any substance from existing, then $\exists g,\;\mathrm{God}(g)\wedge\mathrm{Exists}(g)$ \emph{(non-vacuous: does not entail $\exists g,\;\mathrm{God}(g)$ without \code{StatedAxioms})} & E1P11, E1P14--15 \\
 \code{H7} & No Bare Substance & $\forall s,\; \mathrm{Substance}(s) \rightarrow \exists a,\; \mathrm{HasAttr}(s,a)$ \emph{(derived from \code{Ax5 + Def3 + H1}!)} & E1P14 \emph{(redundant w/ H1)} \\
 \code{H8} & Exhaustive Ontology & $\forall x,\; \mathrm{Exists}(x) \rightarrow \mathrm{Substance}(x) \vee \mathrm{Mode}(x)$ & E1P4, E1P15 \\
 \bottomrule
@@ -200,7 +205,7 @@ Table~\ref{tab:prop-summary} and Figure~\ref{fig:dag} summarize all fifteen prop
 \begin{itemize}
   \item \textbf{Leibniz's 1678 Bug in E1P5 and the Fatal Single-Attribute Dilemma:} \code{e1p5\_leibniz\_countermodel} (Figure~\ref{fig:leibniz}) verifies a 2-substance, 3-attribute universe ($s_1$ has $\{A_0, A_1\}$, $s_2$ has $\{A_0, A_2\}$) satisfying all StatedAxioms + E1P1--E1P4 yet violating E1P5. Moreover, \code{e1p5\_single\_attr\_fix\_kills\_god} (0 axioms) proves that patching E1P5 by assuming each substance has at most one attribute makes God (Def.~VI) mathematically impossible whenever two attributes exist.
   \item \textbf{Surprise Discovery \#1 (E1P6~Corollary Bypasses Leibniz):} Although Spinoza's main proof of E1P6 depends on E1P5, \code{e1p6\_cor\_direct\_bypasses\_leibniz} (Listing~\ref{lst:bypass}, 4 lines, 0 axioms) proves causal independence directly from Def.~III and Ax.~IV, insulating E1P6 and E1P7 (given \code{H4}) from Leibniz's objection.
-  \item \textbf{Ontological-Argument Gap (E1P11):} \code{e1p11\_no\_god\_countermodel} constructs a 1-substance, 2-attribute universe where the lone infinite, self-caused substance possesses only \code{Thought}, satisfying E1P1--E1P10 with $\neg\exists g,\;\mathrm{God}(g)$. Unconditional existence strictly requires Second Proof PSR (\code{H6}).
+  \item \textbf{Ontological-Argument Gap (E1P11):} \code{e1p11\_no\_god\_countermodel} exhibits a 1-substance, 2-attribute universe where the lone infinite, self-caused substance possesses only \code{Thought}, satisfying E1P1--E1P10 with $\neg\exists g,\;\mathrm{God}(g)$. Unconditional existence strictly requires Second Proof PSR (\code{H6}), formulated non-vacuously via \code{Prevents\allowbreak Existence} so that \code{H6} alone does not smuggle $\exists g,\;\mathrm{God}(g)$ without \code{Stated\allowbreak Axioms} (verified by a kernel-checked \code{example} in \code{Part1\allowbreak Foundations.lean}).
   \item \textbf{Surprise Discovery \#2 (Ax.~V + Def.~III + H1 Bans Bare Substances):} When we tried to break E1P14 with a 0-attribute ``bare'' substance alongside God, Lean rejected the countermodel! \code{h7\_derived\_from\_ax5\_and\_h1} proves that because any substance is conceived through itself (Def.~III), Ax.~V forces $\mathrm{InCommon}(s,s)$, which under \code{H1} forces $\exists a,\;\mathrm{HasAttr}(s,a)$. Dropping \code{H1} re-opens the gap (\code{e1p14\_bare\_substance\_countermodel\_without\_h1}).
 \end{itemize}
 
@@ -222,7 +227,7 @@ E1P4 & \badgegap & \code{H2} (+ \code{H8}) & 2-substance identical-attribute cou
 E1P5 & \badgegap & \code{H3} & Leibniz 1678 countermodel ($\{0,1\}$ vs.\ $\{0,2\}$); 1-attr fix kills God. \\
 E1P6 & \badgedisc & None (Cor.) & Main proof needs E1P5, but \textbf{Cor.\ bypasses E1P5 via E1D3 + E1A4!} \\
 E1P7 & \badgegap & \code{H4} & 1-substance uncaused brute-fact countermodel. \\
-E1P8 & \badgegap & \code{H5} (+ \code{H3}) & Mode-limiting-substance countermodel. \\
+E1P8 & \badgegap & \code{H5} (+ \code{H3}) & Mode-limiting-substance countermodel satisfying \code{StatedAxioms} + \code{H1}--\code{H4}. \\
 E1P9--10 & \badgecons & --- & 1-substance, 2-attribute consistency witness (\code{0} axioms). \\
 E1P11 & \badgegap & \code{H6} & 1-substance Thought-only countermodel ($\neg\exists g,\;\mathrm{God}(g)$). \\
 E1P12--13 & \badgeok & (E1P5, E1P7) & Indivisibility proved directly from \code{H3} + \code{H4}. \\
@@ -356,7 +361,7 @@ theorem e1p6_cor_direct_bypasses_leibniz (M : SpinozaModel) (hAx : StatedAxioms 
 \label{sec:morality}
 % ============================================================================
 
-In Parts~III and~IV, Spinoza attempts one of the boldest transitions in the history of philosophy: starting from descriptive physics---every thing strives to persevere in its own being (\emph{conatus}, E3P6--E3P7)---and claiming to prove universal rational harmony (E4P35--E4P37) and an absolute prohibition against deception, even to save one's life (E4P72). Module \code{Part3\_4\_Morality.lean} (12 pure-kernel theorems, 10 using zero axioms) X-rays this transition across three tests.
+In Parts~III and~IV, Spinoza attempts one of the boldest transitions in the history of philosophy: starting from descriptive physics---every thing strives to persevere in its own being (\emph{conatus}, E3P6--E3P7)---and claiming to prove universal rational harmony (E4P35--E4P37) and an absolute prohibition against deception, even to save one's life (E4P72). Module \code{Part3\_4\_Morality.lean} (12 pure-kernel theorems, 9 using zero axioms) X-rays this transition across three tests.
 
 \subsection{Hume's Is--Ought Wall and Spinoza's Redefinition Bridge}
 
@@ -370,9 +375,9 @@ In E4P35--E4P37, Spinoza argues that rational agents always necessarily agree in
 
 Formalizing multi-agent \emph{conatus} as \code{ConatusGame} with E4P21's survival precondition ($\mathrm{EnjoysHighestGood} \rightarrow \mathrm{Alive}$) reveals three sharp results:
 \begin{enumerate}
-  \item \textbf{Positive Verification (\code{conatus\_enables\_positive\_sum\_cooperation} and \code{e4p35\_e4p37\_repaired\_under\_non\_rivalrous\_synergy}):} When mutual cooperation is strictly non-rivalrous and synergistic, pure self-interested \emph{conatus} achieves both E4P35 harmony (\code{JointlyOptimal} + \code{BestResponse}) and E4P37 shared highest good.
+  \item \textbf{Positive Verification (\code{conatus\_enables\_positive\_sum\_cooperation} and \code{e4p35\_e4p37\_repaired\_under\_non\_rivalrous\_synergy}):} Under the structural bundle \code{NonRivalrousSynergy}---explicitly separating universal survival (\code{all\_survive}), E4P36 non-rivalrous access (\code{non\_rivalrous\_access}), E4P28 highest-good dominance (\code{highest\_good\_dominates}), and E4P35/E4P37 synergy (\code{synergy\_dominates\_exclusion})---Lean genuinely derives both E4P37 shared highest good and E4P35 harmony (\code{JointlyOptimal} + \code{BestResponse}).
   \item \textbf{Lifeboat / Material-Precondition Countermodel (\code{e4p35\_lifeboat\_scarcity\_countermodel}):} Even if the highest good (knowledge of God) is non-rivalrous in itself, E4P21 requires physical survival to enjoy it and E4P18~Note admits survival depends on external finite things. With 2 rational agents and 1 survival plank, each agent can reach \code{Power = 10} and enjoy the highest good if the other yields, yet Lean proves $\neg\exists\,\mathrm{prof},\;\mathrm{JointlyOptimal}(\mathrm{prof})$ and $\neg\exists\,\mathrm{prof},\;\mathrm{SharedHighestGood}(\mathrm{prof})$.
-  \item \textbf{Prisoner's Dilemma Countermodel (\code{e4p35\_prisoners\_dilemma\_countermodel}):} Even when mutual cooperation is physically survivable (\code{(6, 6)}), if unilateral defection pays higher individual power (\code{(10, 0)}), Lean proves mutual cooperation is \emph{not} a \code{BestResponse} and mutual defection (\code{(2, 2)}) is the unique rational equilibrium.
+  \item \textbf{Prisoner's Dilemma Countermodel (\code{e4p35\_prisoners\_dilemma\_countermodel}):} Even when mutual cooperation is physically survivable (\code{(6, 6)}), if unilateral defection pays higher individual power (\code{(10, 0)}), Lean proves mutual cooperation is \emph{not} a \code{BestResponse} and mutual defection (\code{(2, 2)}) is the \emph{unique} rational Nash equilibrium ($\forall\,\mathrm{prof},\;(\forall\,\mathrm{ag},\;\mathrm{BestResponse}\;\mathrm{ag}\;\mathrm{prof}) \rightarrow \mathrm{prof} = \mathrm{defectProf}$).
 \end{enumerate}
 
 \subsection{The E4P72 Paradox: Literal Contradiction and Context-Stripping Fallacy}
@@ -380,8 +385,8 @@ Formalizing multi-agent \emph{conatus} as \code{ConatusGame} with E4P21's surviv
 Proposition~IV.72 declares that \emph{``the free man never acts fraudulently, but always in good faith''}---even when breaking faith is the sole way to escape present death. Formalizing \code{HonestyModel} with \code{ActConatus} (E4P20--E4P22: preserve life whenever possible), \code{AbsoluteHonesty} (E4P72), and \code{HasLethalDeceptionDilemma} yields three zero-axiom theorems (Listings~\ref{lst:contra} and~\ref{lst:e4p72}):
 \begin{itemize}
   \item \textbf{Literal Contradiction (\code{e4p72\_contradicts\_act\_conatus}):} In any universe containing a lethal deception dilemma, \code{ActConatus} and \code{AbsoluteHonesty} imply \code{False}.
-  \item \textbf{Context-Stripping Fallacy (\code{e4p72\_conditional\_rule\_countermodel}):} Spinoza argues that if reason permitted lying to save one's life, it would persuade all men to act likewise, destroying common laws. Lean confirms that \emph{unconditional} deception destroys common laws (\code{e4p72\_unconditional\_deception\_destroys\_laws}), but exhibits a 2-context (\code{NormalCoop}, \code{LethalThreat}) finite model where the universalized \emph{conditional} rule (\code{fun c => c}: keep faith normally, deceive only to escape imminent death) simultaneously preserves common laws \emph{and} satisfies \code{ActConatus} while refuting E4P72!
-  \item \textbf{Exact Cost of Saving E4P72 (\code{e4p72\_repaired\_via\_context\_blind\_universalization} and \code{e4p72\_repair\_forces\_conatus\_demotion}):} Proving E4P72 strictly requires hidden premise \code{M2} (\code{ContextBlindRule}: rules cannot branch on context). Adopting \code{M2} + \code{PreservesCommonLaws} mathematically forces $\neg\mathrm{ActConatus}$, demoting biological self-preservation below absolute rule fidelity (a consistent regime confirmed by \code{regime4\_absolute\_deontology\_consistent}).
+  \item \textbf{Context-Stripping Fallacy (\code{e4p72\_conditional\_rule\_countermodel}):} In the E4P72 Scholium (mislabeled \code{Proof.--} in PG~\#3800), Spinoza argues that if reason permitted lying to save one's life, it would persuade all men to act likewise, destroying common laws. Lean confirms that \emph{unconditional} deception destroys common laws (\code{e4p72\_unconditional\_deception\_destroys\_laws}), yet exhibits a 2-context (\code{Normal\allowbreak Coop}, \code{Lethal\allowbreak Threat}) finite model where the universalized \emph{conditional} rule (\code{fun c => c}: keep faith normally, deceive only to escape imminent death) simultaneously preserves common laws \emph{and} satisfies \code{Act\allowbreak Conatus} while refuting E4P72!
+  \item \textbf{Cost of Saving E4P72:} Theorems \code{e4p72\_repaired\_via\_context\_blind\_universalization} and \code{e4p72\_repair\_forces\_conatus\_demotion} prove that E4P72 strictly requires hidden premise \code{M2} (\code{ContextBlindRule}: rules cannot branch on context). Adopting \code{M2} + \code{PreservesCommonLaws} mathematically forces $\neg\mathrm{ActConatus}$, demoting biological self-preservation below absolute rule fidelity (a consistent regime confirmed by \code{regime4\_absolute\_deontology\_consistent}).
 \end{itemize}
 
 \noindent\begin{minipage}{\linewidth}
@@ -403,13 +408,21 @@ theorem e4p72_repair_forces_conatus_demotion (M : HonestyModel)
     (hDil : M.HasLethalDeceptionDilemma)
     (hLawsNeedSomeFaith : ∀ π, M.PreservesCommonLaws π → ∃ c, ¬ M.IsDeceptive (π c))
     (π : M.Context → M.Action)
-    (hLaws : M.PreservesCommonLaws π) (hBlind : M.ContextBlindRule π) :
+    (hLaws : M.PreservesCommonLaws π)
+    (hBlind : M.ContextBlindRule π) :
     ¬ M.ActConatus π := by
   intro hCon
   have hAbs := e4p72_repaired_via_context_blind_universalization M hLawsNeedSomeFaith π hLaws hBlind
   exact e4p72_contradicts_act_conatus M hDil π hCon hAbs
 \end{lstlisting}
 \end{minipage}
+
+\subsection{PG \#3800 Textual Errata and \emph{Quatenus Liber Est} Note}
+\label{sec:errata}
+
+Auditing a frozen public-domain transcription requires distinguishing Spinoza's Latin \emph{Opera Posthuma}~\citep{spinoza1985curley} from transcription defects in Elwes's Project Gutenberg \#3800 text~\citep{spinoza1677elwes}. Most notably, PG~\#3800 omits Spinoza's actual Latin \emph{Demonstratio} of E4P72 (which argues that if a free man acted fraudulently \emph{insofar as he is free}, doing so would follow from reason and hence be a virtue---an absurdity) and mislabels the ensuing \emph{Scholium} (``If it be asked: What should a man's conduct be in a case where he could by breaking faith free himself from the danger of present death?...'') as \code{Proof.--}. To preserve verbatim byte-level provenance while correcting scholarly attribution, \code{data/snapshot.json} explicitly labels claim \code{e4p72\_death} as \code{"E4P72 Scholium (mislabeled Proof in PG \#3800)"}. Three minor Elwes/PG~\#3800 typographical errors are likewise preserved untouched in the frozen corpus for cryptographic integrity: \code{Ax.\ iv.} (for \code{Def.\ iv.}) in E1P4~Proof, \code{Deff.\ iii.\ and vi.} (for \code{Def.\ iii.\ and Ax.\ vi.}) in E1P5~Proof, and \code{main's highest good} (for \code{man's highest good}) in E4P36~Scholium.
+
+Philosophically, \citet{garrett1990free} addresses E4P72 via the \emph{quatenus liber est} (``insofar as he is free'') reading: on this view, Spinoza's ``free man'' is an idealized limiting exemplar of pure adequate activity, whereas a finite agent coerced by an imminent lethal threat is partly passive and therefore outside the pure ideal. Our formalization does not conflict with Garrett's reading; rather, it establishes the exact machine-checked logical boundary behind it. Because \code{e4p72\_contradicts\_act\_conatus} proves \code{False} from biological \code{ActConatus} + \code{HasLethalDeceptionDilemma} + \code{AbsoluteHonesty}, keeping E4P72 consistent strictly forces one of two paths: either adopting Garrett's idealized/non-biological regime (Regime~4, where biological self-preservation is demoted or excluded from the ideal model) or adopting a survival-conditional honesty rule (Regime~3, exposing why the Scholium's universalization argument cannot close the gap without \code{ContextBlindRule}).
 
 \subsection{The Four-Regime Moral Axiom Boundary Map}
 
@@ -438,9 +451,9 @@ Table~\ref{tab:regimes} synthesizes the exact minimal axiom boundaries proved ac
 \label{app:inventory}
 % ============================================================================
 
-Table~\ref{tab:inventory} inventories all \textbf{43 verified theorems} (4 in \code{Provenance.lean}, 27 in \code{Part1Foundations.lean}, and 12 in \code{Part3\_4\_Morality.lean}) with exact \code{\#print axioms} results. Zero theorems use \code{sorry} or custom axioms.
+Table~\ref{tab:inventory} inventories all \textbf{43 verified theorems} (4 in \code{Provenance.lean}, 27 in \code{Part1Foundations.lean}, and 12 in \code{Part3\_4\_Morality.lean}) with exact live \code{\#print axioms} results from Lean~4 (\texttt{v4.37.1}). Zero theorems use \code{sorry} or custom axioms; in \code{Provenance}, Lean~4.37.1's \code{String.toList} introduces \code{propext, choice, Quot}, and \code{native\_decide} on \code{frozenSnapshotVerified} emits \code{frozenSnapshotVerified.\_native.native\_decide.ax\_1\_1} (abbreviated \code{native\_decide} below).
 
-\begin{table}[h!]
+\begin{table}[ht!]
 \centering
 \caption{Complete inventory of all 43 verified theorems (\code{0 sorry}, \code{0} custom axioms).}
 \label{tab:inventory}
@@ -449,51 +462,51 @@ Table~\ref{tab:inventory} inventories all \textbf{43 verified theorems} (4 in \c
 \toprule
 \textbf{Module} & \textbf{Theorem Symbol} & \textbf{Category} & \textbf{Lean Kernel Axioms} \\
 \midrule
-Provenance & \code{quoteMatchesAt\_rejects\_empty} & Soundness & None \\
-Provenance & \code{quoteMatchesAt\_implies\_in\_bounds} & Soundness & None \\
-Provenance & \code{quoteMatchesAt\_implies\_verbatim\_slice} & Soundness & None \\
-Provenance & \code{frozenSnapshotVerified} & Verifier & \code{ofReduceBool} (isolated) \\
+Provenance & \code{quoteMatchesAt\_rejects\_empty} & Soundness & \code{propext, choice, Quot} \\
+Provenance & \code{quoteMatchesAt\_implies\_in\_bounds} & Soundness & \code{propext, choice, Quot} \\
+Provenance & \code{quoteMatchesAt\_implies\_verbatim\_slice} & Soundness & \code{propext, choice, Quot} \\
+Provenance & \code{frozenSnapshotVerified} & Verifier & \code{propext, choice, Quot, native\_decide} \\
 \midrule
-Part1 & \code{e1p1\_substance\_prior\_to\_modes} & Direct Proof & None \\
-Part1 & \code{e1p2\_gap\_countermodel} & Countermodel & None \\
-Part1 & \code{e1p2\_converse\_ax5\_overproves} & Structural & None \\
-Part1 & \code{e1p2\_repaired} & Repaired & None \\
-Part1 & \code{e1p3\_nothing\_in\_common\_no\_causation} & Direct Proof & None \\
-Part1 & \code{e1p4\_gap\_countermodel} & Countermodel & \code{propext} \\
-Part1 & \code{e1p5\_leibniz\_countermodel} & Countermodel & \code{propext} \\
-Part1 & \code{e1p5\_from\_attr\_distinction\_and\_single\_attr} & Structural & \code{propext, choice, Quot} \\
-Part1 & \code{e1p5\_single\_attr\_fix\_kills\_god} & Structural & None \\
-Part1 & \code{e1p5\_repaired} & Repaired & None \\
-Part1 & \code{e1p6\_via\_e1p5} & Repaired & None \\
-Part1 & \code{e1p6\_cor\_direct\_bypasses\_leibniz} & Direct Proof & None \\
-Part1 & \code{e1p7\_gap\_countermodel} & Countermodel & None \\
-Part1 & \code{e1p7\_repaired} & Repaired & \code{propext, choice, Quot} \\
-Part1 & \code{e1p8\_gap\_countermodel} & Countermodel & None \\
-Part1 & \code{e1p8\_repaired} & Repaired & None \\
-Part1 & \code{e1p10\_multi\_attribute\_substance\_consistent} & Consistency & None \\
-Part1 & \code{e1p11\_first\_proof\_conditional\_only} & Structural & \code{propext, choice, Quot} \\
-Part1 & \code{e1p11\_no\_god\_countermodel} & Countermodel & None \\
-Part1 & \code{e1p11\_repaired\_via\_second\_proof} & Repaired & None \\
-Part1 & \code{e1p12\_e1p13\_substance\_indivisible} & Direct Proof & \code{propext, choice, Quot} \\
-Part1 & \code{e1p13\_god\_indivisible} & Direct Proof & \code{propext, choice, Quot} \\
-Part1 & \code{h7\_derived\_from\_ax5\_and\_h1} & Structural & \code{propext, choice, Quot} \\
-Part1 & \code{e1p14\_bare\_substance\_countermodel\_without\_h1} & Countermodel & None \\
-Part1 & \code{e1p14\_monism} & Repaired & \code{propext, choice, Quot} \\
-Part1 & \code{e1p15\_everything\_in\_god} & Repaired & \code{propext, choice, Quot} \\
-Part1 & \code{full\_part1\_repaired\_system\_consistent} & Consistency & None \\
+Part1Foundations & \code{e1p1\_substance\_prior\_to\_modes} & Direct Proof & None \\
+Part1Foundations & \code{e1p2\_gap\_countermodel} & Countermodel & None \\
+Part1Foundations & \code{e1p2\_converse\_ax5\_overproves} & Structural & None \\
+Part1Foundations & \code{e1p2\_repaired} & Repaired & None \\
+Part1Foundations & \code{e1p3\_nothing\_in\_common\_no\_causation} & Direct Proof & None \\
+Part1Foundations & \code{e1p4\_gap\_countermodel} & Countermodel & \code{propext} \\
+Part1Foundations & \code{e1p5\_leibniz\_countermodel} & Countermodel & \code{propext} \\
+Part1Foundations & \code{e1p5\_from\_attr\_distinction\_and\_single\_attr} & Structural & \code{propext, choice, Quot} \\
+Part1Foundations & \code{e1p5\_single\_attr\_fix\_kills\_god} & Structural & None \\
+Part1Foundations & \code{e1p5\_repaired} & Repaired & None \\
+Part1Foundations & \code{e1p6\_via\_e1p5} & Repaired & None \\
+Part1Foundations & \code{e1p6\_cor\_direct\_bypasses\_leibniz} & Direct Proof & None \\
+Part1Foundations & \code{e1p7\_gap\_countermodel} & Countermodel & None \\
+Part1Foundations & \code{e1p7\_repaired} & Repaired & \code{propext, choice, Quot} \\
+Part1Foundations & \code{e1p8\_gap\_countermodel} & Countermodel & None \\
+Part1Foundations & \code{e1p8\_repaired} & Repaired & None \\
+Part1Foundations & \code{e1p10\_multi\_attribute\_substance\_consistent} & Consistency & None \\
+Part1Foundations & \code{e1p11\_first\_proof\_conditional\_only} & Structural & \code{propext, choice, Quot} \\
+Part1Foundations & \code{e1p11\_no\_god\_countermodel} & Countermodel & None \\
+Part1Foundations & \code{e1p11\_repaired\_via\_second\_proof} & Repaired & None \\
+Part1Foundations & \code{e1p12\_e1p13\_substance\_indivisible} & Direct Proof & \code{propext, choice, Quot} \\
+Part1Foundations & \code{e1p13\_god\_indivisible} & Direct Proof & \code{propext, choice, Quot} \\
+Part1Foundations & \code{h7\_derived\_from\_ax5\_and\_h1} & Structural & \code{propext, choice, Quot} \\
+Part1Foundations & \code{e1p14\_bare\_substance\_countermodel\_without\_h1} & Countermodel & None \\
+Part1Foundations & \code{e1p14\_monism} & Repaired & \code{propext, choice, Quot} \\
+Part1Foundations & \code{e1p15\_everything\_in\_god} & Repaired & \code{propext, choice, Quot} \\
+Part1Foundations & \code{full\_part1\_repaired\_system\_consistent} & Consistency & None \\
 \midrule
-Part3\_4 & \code{hume\_is\_ought\_independence} & Boundary & None \\
-Part3\_4 & \code{spinoza\_bridge\_forbids\_self\_diminution} & Direct Proof & None \\
-Part3\_4 & \code{conatus\_enables\_positive\_sum\_cooperation} & Consistency & None \\
-Part3\_4 & \code{e4p35\_e4p37\_repaired\_under\_non\_rivalrous\_synergy} & Repaired & None \\
-Part3\_4 & \code{e4p35\_lifeboat\_scarcity\_countermodel} & Countermodel & \code{propext, choice} \\
-Part3\_4 & \code{e4p35\_prisoners\_dilemma\_countermodel} & Countermodel & \code{propext, choice, Quot} \\
-Part3\_4 & \code{e4p72\_contradicts\_act\_conatus} & Contradiction & None \\
-Part3\_4 & \code{e4p72\_unconditional\_deception\_destroys\_laws} & Direct Proof & None \\
-Part3\_4 & \code{e4p72\_conditional\_rule\_countermodel} & Countermodel & None \\
-Part3\_4 & \code{e4p72\_repaired\_via\_context\_blind\_universalization} & Repaired & None \\
-Part3\_4 & \code{e4p72\_repair\_forces\_conatus\_demotion} & Structural & None \\
-Part3\_4 & \code{regime4\_absolute\_deontology\_consistent} & Consistency & None \\
+Part3\_4\_Morality & \code{hume\_is\_ought\_independence} & Boundary & None \\
+Part3\_4\_Morality & \code{spinoza\_bridge\_forbids\_self\_diminution} & Direct Proof & None \\
+Part3\_4\_Morality & \code{conatus\_enables\_positive\_sum\_cooperation} & Consistency & None \\
+Part3\_4\_Morality & \code{e4p35\_e4p37\_repaired\_under\_non\_rivalrous\_synergy} & Repaired & \code{propext, choice, Quot} \\
+Part3\_4\_Morality & \code{e4p35\_lifeboat\_scarcity\_countermodel} & Countermodel & \code{propext, choice} \\
+Part3\_4\_Morality & \code{e4p35\_prisoners\_dilemma\_countermodel} & Countermodel & \code{propext, choice, Quot} \\
+Part3\_4\_Morality & \code{e4p72\_contradicts\_act\_conatus} & Contradiction & None \\
+Part3\_4\_Morality & \code{e4p72\_unconditional\_deception\_destroys\_laws} & Direct Proof & None \\
+Part3\_4\_Morality & \code{e4p72\_conditional\_rule\_countermodel} & Countermodel & None \\
+Part3\_4\_Morality & \code{e4p72\_repaired\_via\_context\_blind\_universalization} & Repaired & None \\
+Part3\_4\_Morality & \code{e4p72\_repair\_forces\_conatus\_demotion} & Structural & None \\
+Part3\_4\_Morality & \code{regime4\_absolute\_deontology\_consistent} & Consistency & None \\
 \bottomrule
 \end{tabularx}
 \end{table}

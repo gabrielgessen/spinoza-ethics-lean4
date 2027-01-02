@@ -16,37 +16,78 @@ SOURCE_ID = "ethics_elwes_pg3800"
 
 
 def normalize_ws(s: str) -> str:
-    return " ".join(s.replace("\r\n", "\n").split())
+    return " ".join(s.split())
 
 
-def extract_between(text: str, start_marker: str, end_marker: str, search_from: int = 0) -> tuple[str, int]:
+def norm_span_to_raw_span(raw_slice: str, norm_start: int, norm_end: int) -> tuple[int, int]:
+    """Map a [norm_start, norm_end) character span in normalize_ws(raw_slice)
+    back to the exact [raw_start, raw_end) 0-based character span in raw_slice."""
+    norm_chars: list[str] = []
+    # For each char in norm_chars, record (raw_char_start, raw_char_end)
+    char_spans: list[tuple[int, int]] = []
+    i = 0
+    n = len(raw_slice)
+    # Skip leading whitespace
+    while i < n and raw_slice[i].isspace():
+        i += 1
+    while i < n:
+        if raw_slice[i].isspace():
+            ws_start = i
+            while i < n and raw_slice[i].isspace():
+                i += 1
+            if i < n:  # only emit space if not trailing
+                norm_chars.append(" ")
+                char_spans.append((ws_start, i))
+        else:
+            norm_chars.append(raw_slice[i])
+            char_spans.append((i, i + 1))
+            i += 1
+    norm_str = "".join(norm_chars)
+    if norm_start < 0 or norm_end <= norm_start or norm_end > len(norm_str):
+        raise ValueError(f"Invalid normalized span [{norm_start}, {norm_end}) for len={len(norm_str)}")
+    raw_start = char_spans[norm_start][0]
+    raw_end = char_spans[norm_end - 1][1]
+    return raw_start, raw_end
+
+
+def extract_between_with_span(
+    text: str, start_marker: str, end_marker: str, base_offset: int, search_from: int = 0
+) -> tuple[str, int, int]:
     s = text.find(start_marker, search_from)
     if s == -1:
         raise ValueError(f"Start marker not found: {start_marker!r}")
     e = text.find(end_marker, s + len(start_marker))
     if e == -1:
         raise ValueError(f"End marker not found: {end_marker!r}")
-    return text[s:e].strip(), e
+    raw_chunk = text[s:e]
+    # Trim leading/trailing whitespace while keeping exact raw offsets
+    ltrim = 0
+    while ltrim < len(raw_chunk) and raw_chunk[ltrim].isspace():
+        ltrim += 1
+    rtrim = len(raw_chunk)
+    while rtrim > ltrim and raw_chunk[rtrim - 1].isspace():
+        rtrim -= 1
+    return raw_chunk[ltrim:rtrim], base_offset + s + ltrim, base_offset + s + rtrim
 
 
 def main() -> None:
     raw_bytes = CORPUS_PATH.read_bytes()
     sha256 = hashlib.sha256(raw_bytes).hexdigest()
-    full_text = raw_bytes.decode("utf-8-sig").replace("\r\n", "\n")
+    raw_corpus = raw_bytes.decode("utf-8-sig")
 
     frozen_at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    # Isolate Part I (up to PROP. XVI.), Part III, and Part IV
-    p1_start = full_text.find("PART I. CONCERNING GOD.")
-    p1_end = full_text.find("PROP. XVI.", p1_start)
-    p3_start = full_text.find("PART III.")
-    p4_start = full_text.find("PART IV:")
-    p5_start = full_text.find("PART V:")
+    # Isolate Part I (up to PROP. XVI.), Part III, and Part IV inside raw_corpus
+    p1_start = raw_corpus.find("PART I. CONCERNING GOD.")
+    p1_end = raw_corpus.find("PROP. XVI.", p1_start)
+    p3_start = raw_corpus.find("PART III.")
+    p4_start = raw_corpus.find("PART IV:")
+    p5_start = raw_corpus.find("PART V:")
     if -1 in (p1_start, p1_end, p3_start, p4_start, p5_start):
         raise RuntimeError("Could not locate Part I / III / IV / V spans.")
-    part1 = full_text[p1_start:p1_end]
-    part3 = full_text[p3_start:p4_start]
-    part4 = full_text[p4_start:p5_start]
+    part1 = raw_corpus[p1_start:p1_end]
+    part3 = raw_corpus[p3_start:p4_start]
+    part4 = raw_corpus[p4_start:p5_start]
 
     # Define ordered section anchors inside Part I (exact text in PG #3800)
     # Each tuple: (id, ref, kind, start_marker, end_marker, quote_to_verify, summary)
@@ -156,11 +197,16 @@ def main() -> None:
 
     claims = []
     for cid, ref, kind, start_m, end_m, quote, summary in specs:
-        raw_passage, _ = extract_between(part1, start_m, end_m, search_from=0)
+        raw_passage, passage_raw_start, _ = extract_between_with_span(part1, start_m, end_m, p1_start, search_from=0)
         passage_norm = normalize_ws(raw_passage)
         offset = passage_norm.find(quote)
         if offset == -1:
             raise ValueError(f"Quote not found verbatim in {cid}!\nQuote: {quote}\nPassage: {passage_norm}")
+        rel_start, rel_end = norm_span_to_raw_span(raw_passage, offset, offset + len(quote))
+        raw_char_start = passage_raw_start + rel_start
+        raw_char_end = passage_raw_start + rel_end
+        if normalize_ws(raw_corpus[raw_char_start:raw_char_end]) != quote:
+            raise AssertionError(f"Raw span round-trip mismatch for {cid}!")
         claims.append({
             "id": cid,
             "module": "Part1Foundations",
@@ -169,76 +215,83 @@ def main() -> None:
             "ref": ref,
             "kind": kind,
             "offset": offset,
+            "rawCharStart": raw_char_start,
+            "rawCharEnd": raw_char_end,
             "quote": quote,
             "passageText": passage_norm,
             "summary": summary,
         })
 
     # Part III & Part IV moral engine claims (conatus -> good/evil -> cooperation -> E4P72)
-    # Each tuple: (id, part, src_text, ref, kind, start_marker, end_marker, quote, summary)
+    # Each tuple: (id, part, src_text, src_base_offset, ref, kind, start_marker, end_marker, quote, summary)
     p34_specs = [
-        ("e3p6", 3, part3, "E3P6", "proposition", "PROP. VI.", "PROP. VII.",
+        ("e3p6", 3, part3, p3_start, "E3P6", "proposition", "PROP. VI.", "PROP. VII.",
          "Everything, in so far as it is in itself, endeavours to persist in its own being.",
          "Conatus principle: every thing strives to persevere in its own being (descriptive IS)."),
-        ("e3p7", 3, part3, "E3P7", "proposition", "PROP. VII.", "PROP. VIII.",
+        ("e3p7", 3, part3, p3_start, "E3P7", "proposition", "PROP. VII.", "PROP. VIII.",
          "The endeavour, wherewith everything endeavours to persist in its own being, is nothing else but the actual essence of the thing in question.",
          "Conatus equals the actual essence of each thing."),
-        ("e3p9_note", 3, part3, "E3P9 Note", "note", "PROP. IX.", "PROP. X.",
+        ("e3p9_note", 3, part3, p3_start, "E3P9 Note", "note", "PROP. IX.", "PROP. X.",
          "in no case do we strive for, wish for, long for, or desire anything, because we deem it to be good, but on the other hand we deem a thing to be good, because we strive for it, wish for it, long for it, or desire it.",
          "Spinoza's value inversion: desire/conatus precedes and defines 'good'."),
-        ("e4d1", 4, part4, "E4D1", "definition", "I.  By good I mean", "II.  By evil I mean",
+        ("e4d1", 4, part4, p4_start, "E4D1", "definition", "I.  By good I mean", "II.  By evil I mean",
          "By good I mean that which we certainly know to be useful to us.",
          "Part IV Definition I: Good redefined as known utility to our conatus."),
-        ("e4d2", 4, part4, "E4D2", "definition", "II.  By evil I mean", "III.  Particular things",
+        ("e4d2", 4, part4, p4_start, "E4D2", "definition", "II.  By evil I mean", "III.  Particular things",
          "By evil I mean that which we certainly know to be a hindrance to us in the attainment of any good.",
          "Part IV Definition II: Evil redefined as known hindrance to attaining good."),
-        ("e4d8", 4, part4, "E4D8", "definition", "VIII.  By virtue (virtus)", "AXIOM.",
+        ("e4d8", 4, part4, p4_start, "E4D8", "definition", "VIII.  By virtue (virtus)", "AXIOM.",
          "By virtue (virtus) and power I mean the same thing",
          "Part IV Definition VIII: Virtue identified with power of acting from one's own nature."),
-        ("e4p18_note", 4, part4, "E4P18 Note", "note", "PROP. XVIII.", "PROP. XIX.",
+        ("e4p18_note", 4, part4, p4_start, "E4P18 Note", "note", "PROP. XVIII.", "PROP. XIX.",
          "the foundation of virtue is the endeavour to preserve one's own being",
          "E4P18 Note: Self-preservation is the foundation of virtue; we also require external things."),
-        ("e4p18_ext", 4, part4, "E4P18 Note (External)", "note", "PROP. XVIII.", "PROP. XIX.",
+        ("e4p18_ext", 4, part4, p4_start, "E4P18 Note (External)", "note", "PROP. XVIII.", "PROP. XIX.",
          "we can never arrive at doing without all external things for the preservation of our being or living",
          "E4P18 Note: Material survival preconditions depend on external finite things."),
-        ("e4p20", 4, part4, "E4P20", "proposition", "PROP. XX.", "PROP. XXI.",
+        ("e4p20", 4, part4, p4_start, "E4P20", "proposition", "PROP. XX.", "PROP. XXI.",
          "The more every man endeavours, and is able to seek what is useful to him--in other words, to preserve his own being--the more is he endowed with virtue",
          "E4P20: Degree of virtue tracks ability and endeavour to preserve one's own being."),
-        ("e4p21", 4, part4, "E4P21", "proposition", "PROP. XXI.", "PROP. XXII.",
+        ("e4p21", 4, part4, p4_start, "E4P21", "proposition", "PROP. XXI.", "PROP. XXII.",
          "No one can desire to be blessed, to act rightly, and to live rightly, without at the same time wishing to be, act, and to live--in other words, to actually exist.",
          "E4P21: Actual survival is a strict precondition for acting rightly or knowing God."),
-        ("e4p22_cor", 4, part4, "E4P22 Cor.", "corollary", "PROP. XXII.", "PROP. XXIII.",
+        ("e4p22_cor", 4, part4, p4_start, "E4P22 Cor.", "corollary", "PROP. XXII.", "PROP. XXIII.",
          "The effort for self--preservation is the first and only foundation of virtue.",
          "E4P22 Corollary: Self-preservation is the first and ONLY foundation of virtue."),
-        ("e4p28", 4, part4, "E4P28", "proposition", "PROP. XXVIII.", "PROP. XXIX.",
+        ("e4p28", 4, part4, p4_start, "E4P28", "proposition", "PROP. XXVIII.", "PROP. XXIX.",
          "The mind's highest good is the knowledge of God, and the mind's highest virtue is to know God.",
          "E4P28: Highest good and highest virtue is knowledge of God."),
-        ("e4p35", 4, part4, "E4P35", "proposition", "PROP. XXXV.", "PROP. XXXVI.",
+        ("e4p35", 4, part4, p4_start, "E4P35", "proposition", "PROP. XXXV.", "PROP. XXXVI.",
          "In so far only as men live in obedience to reason, do they always necessarily agree in nature.",
          "E4P35: Rational agents always necessarily agree in nature (cooperation theorem)."),
-        ("e4p36", 4, part4, "E4P36", "proposition", "PROP. XXXVI.", "PROP. XXXVII.",
+        ("e4p36", 4, part4, p4_start, "E4P36", "proposition", "PROP. XXXVI.", "PROP. XXXVII.",
          "The highest good of those who follow virtue is common to all, and therefore all can equally rejoice therein.",
          "E4P36: Non-rivalrous nature of the highest good (knowledge of God)."),
-        ("e4p36_note", 4, part4, "E4P36 Note", "note", "PROP. XXXVI.", "PROP. XXXVII.",
+        ("e4p36_note", 4, part4, p4_start, "E4P36 Note", "note", "PROP. XXXVI.", "PROP. XXXVII.",
          "Someone may ask how it would be, if the highest good of those who follow after virtue were not common to all?",
          "E4P36 Note: Spinoza acknowledges scarcity/rivalry would create variance among rational agents."),
-        ("e4p37", 4, part4, "E4P37", "proposition", "PROP. XXXVII.", "PROP. XXXVIII.",
+        ("e4p37", 4, part4, p4_start, "E4P37", "proposition", "PROP. XXXVII.", "PROP. XXXVIII.",
          "The good which every man, who follows after virtue, desires for himself he will also desire for other men",
          "E4P37: Universal benevolence derived from shared non-rivalrous highest good."),
-        ("e4p72", 4, part4, "E4P72", "proposition", "PROP. LXXII.", "PROP. LXXIII.",
+        ("e4p72", 4, part4, p4_start, "E4P72", "proposition", "PROP. LXXII.", "PROP. LXXIII.",
          "The free man never acts fraudulently, but always in good faith.",
          "E4P72: Absolute prohibition against deception."),
-        ("e4p72_death", 4, part4, "E4P72 Proof", "proposition", "PROP. LXXII.", "PROP. LXXIII.",
+        ("e4p72_death", 4, part4, p4_start, "E4P72 Scholium (mislabeled Proof in PG #3800)", "scholium", "PROP. LXXII.", "PROP. LXXIII.",
          "if reason persuaded him to act thus, it would persuade all men to act in a similar manner, in which case reason would persuade men not to agree in good faith to unite their forces, or to have laws in common",
-         "E4P72 Proof: Universalization argument forbidding deception even to escape present death."),
+         "E4P72 Scholium (mislabeled Proof in PG #3800): Universalization argument forbidding deception even to escape present death."),
     ]
 
-    for cid, part_num, src_txt, ref, kind, start_m, end_m, quote, summary in p34_specs:
-        raw_passage, _ = extract_between(src_txt, start_m, end_m, search_from=0)
+    for cid, part_num, src_txt, src_base, ref, kind, start_m, end_m, quote, summary in p34_specs:
+        raw_passage, passage_raw_start, _ = extract_between_with_span(src_txt, start_m, end_m, src_base, search_from=0)
         passage_norm = normalize_ws(raw_passage)
         offset = passage_norm.find(quote)
         if offset == -1:
             raise ValueError(f"Quote not found verbatim in {cid}!\nQuote: {quote}\nPassage: {passage_norm}")
+        rel_start, rel_end = norm_span_to_raw_span(raw_passage, offset, offset + len(quote))
+        raw_char_start = passage_raw_start + rel_start
+        raw_char_end = passage_raw_start + rel_end
+        if normalize_ws(raw_corpus[raw_char_start:raw_char_end]) != quote:
+            raise AssertionError(f"Raw span round-trip mismatch for {cid}!")
         claims.append({
             "id": cid,
             "module": "Part3_4_Morality",
@@ -247,6 +300,8 @@ def main() -> None:
             "ref": ref,
             "kind": kind,
             "offset": offset,
+            "rawCharStart": raw_char_start,
+            "rawCharEnd": raw_char_end,
             "quote": quote,
             "passageText": passage_norm,
             "summary": summary,

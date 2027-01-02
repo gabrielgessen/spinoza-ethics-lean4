@@ -10,7 +10,7 @@
          explicitly and prove the repaired proposition.
     3. Conclude by proving:
        - E1P14 (Substance Monism) and E1P15 (Everything is in God) from the complete repaired axiom set.
-       - Satisfiability (`full_part1_model_consistent`): a concrete model satisfying ALL stated + hidden
+       - Satisfiability (`full_part1_repaired_system_consistent`): a concrete model satisfying ALL stated + hidden
          axioms simultaneously, guaranteeing the repaired system is non-vacuously consistent.
 
   Zero `sorry`, zero custom axioms, zero `native_decide`.
@@ -29,6 +29,7 @@ structure SpinozaModel where
   In : Entity → Entity → Prop
   ConceivedThrough : Entity → Entity → Prop
   Causes : Entity → Entity → Prop
+  PreventsExistence : Entity → Entity → Prop
   HasAttr : Entity → Attr → Prop
   InCommon : Entity → Entity → Prop
   LimitedBy : Entity → Entity → Prop
@@ -58,7 +59,12 @@ def ModeOf (M : SpinozaModel) (m s : M.Entity) : Prop :=
 def Mode (M : SpinozaModel) (m : M.Entity) : Prop :=
   ∃ s, M.ModeOf m s
 
-/-- E1D6: God — a substance possessing every attribute that expresses reality. -/
+/-- E1D6: God — a substance possessing every attribute in the model's attribute universe `M.Attr`.
+    Scope note: `∀ a : M.Attr, M.HasAttr x a` formalizes absolute completeness across all
+    attributes without restricting `M.Attr` to be finite; our consistency witness below uses
+    `Attr := Bool` (2 attributes: Thought and Extension), and the identical construction lifts
+    directly to any infinite `Attr` type (e.g., `Nat`) because `HasAttr := fun x _ => x = false`
+    holds uniformly for every `a : Attr`. -/
 def God (M : SpinozaModel) (x : M.Entity) : Prop :=
   M.Substance x ∧ ∀ a : M.Attr, M.HasAttr x a
 
@@ -80,7 +86,12 @@ end SpinozaModel
 -- 2. Spinoza's Stated Axioms (E1A1–E1A7)
 -- ============================================================================
 
-/-- Faithfully encodes Axioms I–V and VII (Ax VI is epistemic correspondence, unused in E1P1–15). -/
+/-- Faithfully encodes Axioms I–V and VII (Ax VI is epistemic correspondence, unused in E1P1–15).
+    Scope note on E1A3 (`ax3`): encodes the positive clause of E1A3 ("from a given definite cause
+    an effect necessarily follows"). The converse clause ("if there be no definite cause, it is
+    impossible that an effect should follow") is not used in E1P1–E1P15; the distinct Principle of
+    Sufficient Reason for substances required by E1P7 ("every substance has a cause") is surfaced
+    explicitly as hidden premise `H4_PSRSubstance`. -/
 structure StatedAxioms (M : SpinozaModel) : Prop where
   ax1 : ∀ x, M.Exists x → M.In x x ∨ ∃ y, y ≠ x ∧ M.In x y
   ax2 : ∀ x, (¬ ∃ y, y ≠ x ∧ M.ConceivedThrough x y) → M.ConceivedThrough x x
@@ -103,7 +114,11 @@ def H2_IdentityOfIndiscernibles (M : SpinozaModel) : Prop :=
   ∀ s1 s2, M.Substance s1 → M.Substance s2 → s1 ≠ s2 →
     (∃ a, M.HasAttr s1 a ≠ M.HasAttr s2 a) ∨ (∃ m, M.ModeOf m s1 ≠ M.ModeOf m s2)
 
-/-- H3 (Attribute-Essence Uniqueness): No single attribute constitutes the essence of two distinct substances. -/
+/-- H3 (Attribute-Essence Uniqueness): No single attribute constitutes the essence of two distinct
+    substances. Scope note: `H3_AttrUniqueness` is an axiomatic replacement of E1P5 (corresponding
+    to Don Garrett's essence-constitution reading of E1D4/E1P5, where each attribute constitutes the
+    essence of at most one substance), rather than a derivation from E1P4 (which Leibniz's 1678
+    countermodel shows is unprovable). -/
 def H3_AttrUniqueness (M : SpinozaModel) : Prop :=
   ∀ s1 s2 a, M.Substance s1 → M.Substance s2 → M.HasAttr s1 a → M.HasAttr s2 a → s1 = s2
 
@@ -120,13 +135,50 @@ def H5_SubstanceLimitClosure (M : SpinozaModel) : Prop :=
   ∀ s y, M.Substance s → M.SameNature s y → M.LimitedBy s y →
     M.Substance y ∧ ∃ a, M.HasAttr s a ∧ M.HasAttr y a
 
-/-- H6 (E1P11 Proof 2 — PSR for Non-Existence + Consistency of God):
-    God's nature involves no internal contradiction, so if no external substance can act on/prevent
-    a divine substance, then God necessarily exists. -/
+/-- H6 (E1P11 Proof 2 — Non-Vacuous PSR for Non-Existence + Consistency of God):
+    Formalizes Spinoza's Second Proof of E1P11 without smuggling `∃ g, M.God g` when
+    `StatedAxioms` are absent:
+      1. `prevention_is_causal`: any external entity preventing a substance from existing must
+         causally act upon it.
+      2. `god_exists_unless_externally_prevented`: because God's essence involves no internal
+         contradiction, if no external entity can prevent any substance from existing, then a
+         divine substance exists.
+    Notice that the antecedent quantifies over `M.Substance s`, NOT `M.God g`, so it cannot fire
+    vacuously when `¬ ∃ g, M.God g`. The kernel-checked `example` immediately below proves that
+    `H6_OntologicalPSR M` ALONE does NOT entail `∃ g, M.God g` without `StatedAxioms M`. -/
 structure H6_OntologicalPSR (M : SpinozaModel) : Prop where
+  prevention_is_causal : ∀ y s, M.Substance s → M.PreventsExistence y s → M.Causes y s
   god_exists_unless_externally_prevented :
-    (∀ g y, M.God g → M.Substance y → y ≠ g → ¬ M.Causes y g) →
+    (∀ s y, M.Substance s → y ≠ s → ¬ M.PreventsExistence y s) →
     ∃ g, M.God g ∧ M.Exists g
+
+/-- Non-vacuity check: `H6_OntologicalPSR M` alone does NOT entail `∃ g, M.God g` when
+    `StatedAxioms M` (specifically E1A4 + E1D3 / E1P6 Cor.) are absent. -/
+example : ∃ M : SpinozaModel, H6_OntologicalPSR M ∧ ¬ ∃ g, M.God g := by
+  let M : SpinozaModel := {
+    Entity := Bool
+    Attr := Unit
+    Exists := fun _ => True
+    In := fun x y => x = y
+    ConceivedThrough := fun x y => x = y
+    Causes := fun y s => y ≠ s
+    PreventsExistence := fun y s => y ≠ s
+    HasAttr := fun _ _ => False
+    InCommon := fun _ _ => False
+    LimitedBy := fun _ _ => False
+    SameNature := fun x y => x = y
+    EssenceInvolvesExistence := fun _ => False
+    ConceivableAsNonExistent := fun _ => True
+  }
+  have hSubFalse : M.Substance false := ⟨rfl, rfl, fun y hne heq => hne heq.symm⟩
+  refine ⟨M, ?_, ?_⟩
+  · exact {
+      prevention_is_causal := fun _ _ _ h => h
+      god_exists_unless_externally_prevented := fun h =>
+        False.elim (h false true hSubFalse (by decide) (by decide))
+    }
+  · rintro ⟨_, _, hAll⟩
+    exact hAll ()
 
 /-- H7 (No Bare Substance — E1P10 Scholium): Every substance possesses at least one attribute. -/
 def H7_NoBareSubstance (M : SpinozaModel) : Prop :=
@@ -173,6 +225,7 @@ theorem e1p2_gap_countermodel :
     In := fun x y => x = y
     ConceivedThrough := fun x y => x = y
     Causes := fun _ _ => False
+    PreventsExistence := fun _ _ => False
     HasAttr := fun x a => x = a
     InCommon := fun _ _ => True
     LimitedBy := fun _ _ => False
@@ -247,6 +300,7 @@ theorem e1p4_gap_countermodel :
     In := fun x y => x = y
     ConceivedThrough := fun x y => x = y
     Causes := fun _ _ => False
+    PreventsExistence := fun _ _ => False
     HasAttr := fun _ _ => True
     InCommon := fun _ _ => True
     LimitedBy := fun _ _ => False
@@ -302,6 +356,7 @@ theorem e1p5_leibniz_countermodel :
     In := fun x y => x = y
     ConceivedThrough := fun x y => x = y
     Causes := fun _ _ => False
+    PreventsExistence := fun _ _ => False
     HasAttr := hasA
     InCommon := fun x y => ∃ a, hasA x a ∧ hasA y a
     LimitedBy := fun _ _ => False
@@ -434,6 +489,7 @@ theorem e1p7_gap_countermodel :
     In := fun _ _ => True
     ConceivedThrough := fun _ _ => True
     Causes := fun _ _ => False
+    PreventsExistence := fun _ _ => False
     HasAttr := fun _ _ => True
     InCommon := fun _ _ => True
     LimitedBy := fun _ _ => False
@@ -477,7 +533,11 @@ theorem e1p7_repaired (M : SpinozaModel) (hAx : StatedAxioms M) (h4 : H4_PSRSubs
     where the mode has `SameNature` and limits the substance — proving H5 is needed. -/
 theorem e1p8_gap_countermodel :
     ∃ M : SpinozaModel,
-      StatedAxioms M ∧ H3_AttrUniqueness M ∧
+      StatedAxioms M ∧
+      H1_SharedAttrCommonality M ∧
+      H2_IdentityOfIndiscernibles M ∧
+      H3_AttrUniqueness M ∧
+      H4_PSRSubstance M ∧
       ∃ s : M.Entity, M.Substance s ∧ M.FiniteAfterKind s := by
   -- false = substance, true = mode of false
   let M : SpinozaModel := {
@@ -487,6 +547,7 @@ theorem e1p8_gap_countermodel :
     In := fun _ y => y = false
     ConceivedThrough := fun _ y => y = false
     Causes := fun x _ => x = false
+    PreventsExistence := fun _ _ => False
     HasAttr := fun x _ => x = false
     InCommon := fun _ _ => True
     LimitedBy := fun x y => x = false ∧ y = true
@@ -494,7 +555,9 @@ theorem e1p8_gap_countermodel :
     EssenceInvolvesExistence := fun x => x = false
     ConceivableAsNonExistent := fun x => x = true
   }
-  refine ⟨M, ?_, ?_, false, ?_, ⟨true, by decide, trivial, ⟨rfl, rfl⟩⟩⟩
+  have hSubFalse : M.Substance false := ⟨rfl, rfl, fun y hne hy => hne hy⟩
+  have hNotSubTrue : ¬ M.Substance true := fun h => by cases h.1
+  refine ⟨M, ?_, ?_, ?_, ?_, ?_, false, hSubFalse, ⟨true, by decide, trivial, ⟨rfl, rfl⟩⟩⟩
   · exact {
       ax1 := fun x _ => by
         cases x
@@ -509,13 +572,29 @@ theorem e1p8_gap_countermodel :
       ax5 := fun _ _ h => False.elim (h trivial)
       ax7 := fun x hx hess => by cases x <;> cases hx <;> cases hess
     }
+  · intro s1 s2 hs1 hs2
+    cases s1
+    · cases s2
+      · exact ⟨fun _ => ⟨(), rfl, rfl⟩, fun _ => trivial⟩
+      · exact False.elim (hNotSubTrue hs2)
+    · exact False.elim (hNotSubTrue hs1)
+  · intro s1 s2 hs1 hs2 hne
+    cases s1
+    · cases s2
+      · exact False.elim (hne rfl)
+      · exact False.elim (hNotSubTrue hs2)
+    · exact False.elim (hNotSubTrue hs1)
   · intro s1 s2 _ hs1 hs2 _ _
     cases s1 <;> cases s2
     · rfl
-    · exact False.elim (by cases hs2.1)
-    · exact False.elim (by cases hs1.1)
+    · exact False.elim (hNotSubTrue hs2)
+    · exact False.elim (hNotSubTrue hs1)
     · rfl
-  · exact ⟨rfl, rfl, fun y hne hy => hne hy⟩
+  · exact {
+      every_substance_has_cause := fun _ _ => ⟨false, rfl⟩
+      self_cause_involves_existence := fun _ hcs => hcs
+      essence_existence_actual := fun _ _ => trivial
+    }
 
 /-- E1P8 Repaired via H3 (E1P5) + H5 (Substance-Limit Closure). -/
 theorem e1p8_repaired (M : SpinozaModel) (h3 : H3_AttrUniqueness M)
@@ -544,6 +623,7 @@ theorem e1p10_multi_attribute_substance_consistent :
     In := fun _ _ => True
     ConceivedThrough := fun _ _ => True
     Causes := fun _ _ => True
+    PreventsExistence := fun _ _ => False
     HasAttr := fun _ _ => True
     InCommon := fun _ _ => True
     LimitedBy := fun _ _ => False
@@ -601,6 +681,7 @@ theorem e1p11_no_god_countermodel :
     In := fun _ _ => True
     ConceivedThrough := fun _ _ => True
     Causes := fun _ _ => True
+    PreventsExistence := fun _ _ => False
     HasAttr := fun _ a => a = false
     InCommon := fun _ _ => True
     LimitedBy := fun _ _ => False
@@ -632,14 +713,14 @@ theorem e1p11_no_god_countermodel :
     have hT : true = false := hAll true
     cases hT
 
-/-- E1P11 Repaired via Spinoza's Second Proof (H6: PSR for non-existence + consistency of God)
-    combined with E1P6 Cor (no external cause can act on a substance). -/
+/-- E1P11 Repaired via Spinoza's Second Proof (H6: non-vacuous PSR for non-existence +
+    consistency of God) combined with E1P6 Cor (no external cause can act on a substance). -/
 theorem e1p11_repaired_via_second_proof (M : SpinozaModel) (hAx : StatedAxioms M)
     (h6 : H6_OntologicalPSR M) :
     ∃ g, M.God g ∧ M.Exists g := by
   apply h6.god_exists_unless_externally_prevented
-  intro g y hg _ hne
-  exact e1p6_cor_direct_bypasses_leibniz M hAx hg.1 hne
+  intro s y hs hne hprev
+  exact e1p6_cor_direct_bypasses_leibniz M hAx hs hne (h6.prevention_is_causal y s hs hprev)
 
 -- ----------------------------------------------------------------------------
 -- PROP. XII & XIII: No substance (and in particular no absolutely infinite substance) is divisible.
@@ -702,6 +783,7 @@ theorem e1p14_bare_substance_countermodel_without_h1 :
     In := fun x y => x = y
     ConceivedThrough := fun x y => x = y
     Causes := fun x y => x = y
+    PreventsExistence := fun _ _ => False
     HasAttr := fun x _ => x = false
     InCommon := fun x y => x = y
     LimitedBy := fun _ _ => False
@@ -776,7 +858,9 @@ theorem e1p15_everything_in_god (M : SpinozaModel) (hAx : StatedAxioms M)
 /-- Concrete 2-entity (`God = false`, `FiniteMode = true`), 2-attribute (`Thought = false`,
     `Extension = true`) model satisfying ALL StatedAxioms AND ALL Hidden Premises (H1–H8)
     simultaneously — mathematically proving our repaired Spinoza Part I system is 100% CONSISTENT
-    (not vacuously `False`)! -/
+    (not vacuously `False`). Scope note on E1D6: while this witness uses finite `Attr := Bool`
+    for compactness, the identical model lifts verbatim to any infinite `Attr` (e.g., `Nat`)
+    because `HasAttr := fun x _ => x = false` holds for every attribute. -/
 theorem full_part1_repaired_system_consistent :
     ∃ M : SpinozaModel,
       StatedAxioms M ∧
@@ -797,6 +881,7 @@ theorem full_part1_repaired_system_consistent :
     In := fun _ y => y = false
     ConceivedThrough := fun _ y => y = false
     Causes := fun x _ => x = false
+    PreventsExistence := fun _ _ => False
     HasAttr := fun x _ => x = false
     InCommon := fun _ _ => True
     LimitedBy := fun _ _ => False
@@ -848,6 +933,7 @@ theorem full_part1_repaired_system_consistent :
     }
   · intro _ _ _ _ hlim; exact False.elim hlim
   · exact {
+      prevention_is_causal := fun _ _ _ h => False.elim h
       god_exists_unless_externally_prevented := fun _ =>
         ⟨false, ⟨hSubFalse, fun _ => rfl⟩, trivial⟩
     }

@@ -149,21 +149,46 @@ theorem conatus_enables_positive_sum_cooperation :
     cases prof' false <;> cases prof' true <;> decide
   · intro _; exact ⟨rfl, rfl⟩
 
+/-- Hidden Premise M1 (Non-Rivalrous Synergy for E4P35–E4P37):
+    Decomposes Spinoza's implicit cooperation preconditions into four explicit structural
+    assumptions rather than assuming `JointlyOptimal` or `SharedHighestGood` directly:
+      1. `all_survive`: no material survival scarcity trap under `ratProf` (blocks Lifeboat).
+      2. `non_rivalrous_access`: E4P36 — every surviving agent under `ratProf` accesses the
+         highest good simultaneously.
+      3. `highest_good_dominates`: E4P28 — profiles lacking the highest good never surpass
+         `ratProf` in conatus power.
+      4. `synergy_dominates_exclusion`: E4P35/E4P37 — when all enjoy the highest good, no
+         alternative profile where `ag` enjoys it yields higher power (blocks Prisoner's Dilemma). -/
+structure NonRivalrousSynergy (G : ConatusGame) (ratProf : G.Agent → G.Action) : Prop where
+  all_survive : ∀ ag, G.Alive ag ratProf
+  non_rivalrous_access : ∀ ag, G.Alive ag ratProf → G.EnjoysHighestGood ag ratProf
+  highest_good_dominates : ∀ ag prof', ¬ G.EnjoysHighestGood ag prof' →
+    G.Power ag prof' ≤ G.Power ag ratProf
+  synergy_dominates_exclusion : ∀ ag prof', G.EnjoysHighestGood ag prof' →
+    (∀ x, G.EnjoysHighestGood x ratProf) → G.Power ag prof' ≤ G.Power ag ratProf
+
 /-- E4P35 & E4P37 VERIFIED UNDER NON-RIVALROUS SYNERGY (Hidden Premise M1):
-    If there exists a joint rational profile `ratProf` where the highest good is non-rivalrous
-    (accessible to all simultaneously) and no unilateral or joint deviation yields higher power
-    for any agent, then E4P35 (universal harmony / best-response stability) and E4P37
-    (every agent's highest interest coincides with every other's highest good) both hold. -/
+    From the structural premises in `NonRivalrousSynergy`, genuinely derives:
+      1. `G.SharedHighestGood ratProf` (via `all_survive` + `non_rivalrous_access`),
+      2. `G.JointlyOptimal ratProf` (by case-splitting on whether `ag` enjoys the highest good
+         under `prof'` and applying `synergy_dominates_exclusion` vs. `highest_good_dominates`),
+      3. `∀ ag, G.BestResponse ag ratProf` (specializing optimality to unilateral deviations). -/
 theorem e4p35_e4p37_repaired_under_non_rivalrous_synergy (G : ConatusGame) [DecidableEq G.Agent]
     (ratProf : G.Agent → G.Action)
-    (hNonRivalSynergy : ∀ ag prof', G.Power ag prof' ≤ G.Power ag ratProf)
-    (hCommonGood : ∀ ag, G.EnjoysHighestGood ag ratProf) :
+    (hSyn : NonRivalrousSynergy G ratProf) :
     G.JointlyOptimal ratProf ∧
     (∀ ag, G.BestResponse ag ratProf) ∧
     G.SharedHighestGood ratProf := by
-  refine ⟨hNonRivalSynergy, ?_, hCommonGood⟩
+  have hShared : G.SharedHighestGood ratProf := fun ag =>
+    hSyn.non_rivalrous_access ag (hSyn.all_survive ag)
+  have hJoint : G.JointlyOptimal ratProf := by
+    intro ag prof'
+    by_cases hEnj : G.EnjoysHighestGood ag prof'
+    · exact hSyn.synergy_dominates_exclusion ag prof' hEnj hShared
+    · exact hSyn.highest_good_dominates ag prof' hEnj
+  refine ⟨hJoint, ?_, hShared⟩
   intro ag a'
-  exact hNonRivalSynergy ag (G.update ratProf ag a')
+  exact hJoint ag (G.update ratProf ag a')
 
 /-- COUNTERMODEL #1 FOR E4P35 — THE LIFEBOAT / CARNEADES' PLANK SCARCITY GAP:
     Even when the highest good (knowledge of God) IS non-rivalrous in itself, E4P21 requires
@@ -222,7 +247,7 @@ theorem e4p35_lifeboat_scarcity_countermodel :
     both enjoy the highest good!), if unilateral defection yields higher individual conatus power
     (`(Defect, Coop) -> (10, 0)`, `(Defect, Defect) -> (2, 2)`), then:
       1. Mutual cooperation is NOT a BestResponse (rational self-interest defects!).
-      2. Mutual defection IS the unique BestResponse equilibrium — strictly suboptimal (`2 < 6`)!
+      2. Mutual defection IS the UNIQUE BestResponse Nash equilibrium — strictly suboptimal (`2 < 6`)!
     Proving pure individual act-conatus cannot stabilize cooperation whenever temptation > mutual gain. -/
 theorem e4p35_prisoners_dilemma_countermodel :
     ∃ (G : ConatusGame) (_ : DecidableEq G.Agent),
@@ -230,7 +255,8 @@ theorem e4p35_prisoners_dilemma_countermodel :
         G.SharedHighestGood coopProf ∧
         (∀ ag, G.Power ag defectProf < G.Power ag coopProf) ∧
         (∀ ag, ¬ G.BestResponse ag coopProf) ∧
-        (∀ ag, G.BestResponse ag defectProf) := by
+        (∀ ag, G.BestResponse ag defectProf) ∧
+        (∀ prof, (∀ ag, G.BestResponse ag prof) → prof = defectProf) := by
   -- Actions: true = Cooperate, false = Defect
   let pwrPD : Bool → (Bool → Bool) → Nat := fun ag prof =>
     match ag, prof false, prof true with
@@ -249,7 +275,7 @@ theorem e4p35_prisoners_dilemma_countermodel :
     EnjoysHighestGood := fun _ prof => prof false = true ∧ prof true = true
     e4p21_survival_precondition := fun _ _ _ => trivial
   }
-  refine ⟨G, inferInstance, (fun _ => true), (fun _ => false), ?_, ?_, ?_, ?_⟩
+  refine ⟨G, inferInstance, (fun _ => true), (fun _ => false), ?_, ?_, ?_, ?_, ?_⟩
   · intro _; exact ⟨rfl, rfl⟩
   · intro ag; cases ag <;> decide
   · intro ag hBR
@@ -262,12 +288,37 @@ theorem e4p35_prisoners_dilemma_countermodel :
       simp [pwrPD, ConatusGame.update] at this
   · intro ag a'
     cases ag <;> cases a' <;> simp [G, pwrPD, ConatusGame.update]
+  · intro prof hEq
+    funext ag
+    cases hf : prof false <;> cases ht : prof true
+    · cases ag <;> assumption
+    · have h := hEq true false
+      simp [G, pwrPD, ConatusGame.update, hf, ht] at h
+    · have h := hEq false false
+      simp [G, pwrPD, ConatusGame.update, hf, ht] at h
+    · have h := hEq false false
+      simp [G, pwrPD, ConatusGame.update, hf, ht] at h
 
 -- ============================================================================
 -- 3. The E4P72 Paradox: "Never Lie, Even to Save Your Own Life"
+--
+-- Textual & Interpretive Note:
+--   1. PG #3800 Erratum: Project Gutenberg #3800 omits Spinoza's actual Latin *Demonstratio*
+--      of E4P72 ("If a free man did anything by fraud, in so far as he is free, he would do it
+--      from the dictate of reason...") and mislabels the *Scholium* ("If it be asked: What
+--      should a man's conduct be in a case where he could by breaking faith free himself from
+--      the danger of present death?...") as `Proof.--`. The universalization argument audited
+--      below is therefore Spinoza's E4P72 *Scholium* (mislabeled `Proof.--` in PG #3800).
+--   2. Garrett's (1990) *quatenus liber est* reading: Don Garrett emphasizes that E4P72
+--      applies to the idealized "free man" *insofar as he is free* (acting solely from adequate
+--      ideas without external coercion), so finite agents under lethal compulsion fall outside
+--      the pure ideal. Our formalization makes this exact boundary explicit: `ActConatus`
+--      (biological survival) + `HasLethalDeceptionDilemma` + `AbsoluteHonesty` entail `False`,
+--      forcing either an idealized/non-biological regime (Regime 4 / Garrett's ideal limit) or
+--      a survival-conditional rule (Regime 3).
 -- ============================================================================
 
-/-- Formal policy framework for auditing E4P72 against E4P20–22 (Conatus). -/
+/-- Formal policy framework for auditing E4P72 (and its Scholium) against E4P20–22 (Conatus). -/
 structure HonestyModel where
   Context : Type
   Action : Type
@@ -287,8 +338,8 @@ def ActConatus (M : HonestyModel) (π : M.Context → M.Action) : Prop :=
 def AbsoluteHonesty (M : HonestyModel) (π : M.Context → M.Action) : Prop :=
   ∀ c, ¬ M.IsDeceptive (π c)
 
-/-- Spinoza's own scenario in E4P72 Proof: a context where escaping present death is possible,
-    and every life-preserving option in that context involves deception. -/
+/-- Spinoza's own scenario in the E4P72 Scholium (mislabeled `Proof.--` in PG #3800): a context
+    where escaping present death is possible, and every life-preserving option involves deception. -/
 def HasLethalDeceptionDilemma (M : HonestyModel) : Prop :=
   ∃ c, (∃ a, M.PreservesLife c a) ∧ (∀ a, M.PreservesLife c a → M.IsDeceptive a)
 
@@ -311,7 +362,7 @@ theorem e4p72_contradicts_act_conatus (M : HonestyModel)
   have hDec : M.IsDeceptive (π c) := hOnlyDec (π c) hSurv
   exact hHon c hDec
 
-/-- WHAT SPINOZA'S E4P72 PROOF *ACTUALLY* PROVES:
+/-- WHAT SPINOZA'S E4P72 SCHOLIUM ARGUMENT *ACTUALLY* PROVES:
     Universalizing UNCONDITIONAL deception (`∀ c, IsDeceptive (π c)`) genuinely destroys
     common laws whenever common laws require good faith in at least one normal context. -/
 theorem e4p72_unconditional_deception_destroys_laws (M : HonestyModel)
@@ -322,7 +373,7 @@ theorem e4p72_unconditional_deception_destroys_laws (M : HonestyModel)
   rcases hLawsNeedSomeFaith π hLaws with ⟨c, hNotDec⟩
   exact hNotDec (hAlwaysDec c)
 
-/-- COUNTERMODEL #3 — THE CONTEXT-STRIPPING FALLACY IN E4P72 PROOF:
+/-- COUNTERMODEL #3 — THE CONTEXT-STRIPPING FALLACY IN THE E4P72 SCHOLIUM:
     A 2-context (`NormalCoop = false`, `LethalThreat = true`), 2-action (`KeepFaith = false`,
     `Deceive = true`) universe where common laws require keeping faith in normal cooperative contexts.
     PROVED IN LEAN: The universalized conditional rule `π_cond` ("Keep faith normally; deceive ONLY
@@ -331,7 +382,10 @@ theorem e4p72_unconditional_deception_destroys_laws (M : HonestyModel)
       2. Preserves common laws (`PreservesCommonLaws π_cond`),
       3. Satisfies Act-Conatus (`ActConatus M π_cond` — E4P20–22!),
       4. Violates Absolute Honesty (`¬ AbsoluteHonesty M π_cond` — E4P72!).
-    Hence Spinoza's universalization proof does NOT entail E4P72 without forbidding conditional rules! -/
+    Hence Spinoza's universalization argument in the E4P72 Scholium (mislabeled `Proof.--` in
+    PG #3800) does NOT entail E4P72 without forbidding conditional rules. (On Garrett's 1990
+    *quatenus liber est* reading, this confirms E4P72 applies only as an ideal limit outside
+    survival-compelled dilemmas, not as a practical maxim compatible with biological Act-Conatus.) -/
 theorem e4p72_conditional_rule_countermodel :
     ∃ M : HonestyModel,
       M.HasLethalDeceptionDilemma ∧
